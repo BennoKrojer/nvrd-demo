@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>NVRD Composition Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column — picker of 10 compositions, then a level-scrubbing grid, then full 1→20 strips per perturbation. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --fg: #171b24;
+  --muted: #5d6575;
+  --line: #dde1e8;
+  --accent: #2f55c9;
+  --accent-soft: #e4eafb;
+  --tex: #b0641a;
+  --tex-soft: #f8ecdf;
+  --tile-bg: #eef0f3;
+  --font-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --surface: #1a1e26; --fg: #e7eaf0; --muted: #9aa3b4; --line: #2c323d;
+    --accent: #8aa6f5; --accent-soft: #232c45; --tex: #e9a15c; --tex-soft: #3a2a1b; --tile-bg: #232831;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --surface: #1a1e26; --fg: #e7eaf0; --muted: #9aa3b4; --line: #2c323d;
+  --accent: #8aa6f5; --accent-soft: #232c45; --tex: #e9a15c; --tex-soft: #3a2a1b; --tile-bg: #232831;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+}
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+  display: flex; flex-direction: column; gap: 36px;
+}
+h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(1.7rem, 3.6vw, 2.4rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 68ch; margin-top: 10px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+
+/* picker */
+.picker { display: flex; flex-direction: column; gap: 18px; }
+.pgroup { display: flex; flex-direction: column; gap: 10px; }
+.pgroup-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.chip { font-family: var(--font-mono); font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+.chip.ss { background: var(--accent-soft); color: var(--accent); }
+.chip.st { background: var(--tex-soft); color: var(--tex); }
+.prow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.pick {
+  all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  border-radius: 10px; padding: 6px; border: 2px solid transparent; background: var(--surface);
+}
+.pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; background: var(--tile-bg); }
+.pick span { font-size: 13px; font-weight: 500; padding-inline: 2px; overflow-wrap: anywhere; }
+.pick:hover { border-color: var(--line); }
+.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pick[aria-pressed="true"] { border-color: var(--accent); }
+.pick.st[aria-pressed="true"] { border-color: var(--tex); }
+
+/* focus panel */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.panel-top { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.panel-top > * { min-width: 0; }
+.orig { display: flex; flex-direction: column; gap: 8px; }
+.orig img { width: 100%; aspect-ratio: 1; border-radius: 8px; display: block; background: var(--tile-bg); }
+.orig .cap { font-size: 12px; color: var(--muted); }
+.meta { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.parts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+.part { padding: 3px 10px; border-radius: 6px; background: var(--tile-bg); font-weight: 500; }
+.plus { color: var(--muted); font-family: var(--font-mono); }
+.slider-row { display: flex; flex-direction: column; gap: 8px; }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.levelnum { font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.levelnum small { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-weight: 400; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.ticks { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hint { font-size: 13px; color: var(--muted); }
+
+.family { display: flex; flex-direction: column; gap: 10px; }
+.family-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.family-head .eyebrow { color: var(--fg); }
+.family-head .fdesc { font-size: 13px; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+.tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tile .img {
+  width: 100%; aspect-ratio: 1; border-radius: 8px; background-color: var(--tile-bg);
+  background-repeat: no-repeat; position: relative; overflow: hidden;
+}
+.tile .img .missing {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 12px; color: var(--muted); padding: 12px;
+}
+.tile .tname { font-weight: 600; font-size: 13.5px; display: flex; justify-content: space-between; gap: 6px; }
+.tile .tname .mono { color: var(--muted); font-weight: 400; }
+.tile .prompt { font-size: 12px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.tile details summary { cursor: pointer; font-size: 12px; color: var(--accent); }
+.tile details[open] summary { margin-bottom: 4px; }
+
+/* strips */
+.strips { display: flex; flex-direction: column; gap: 14px; }
+.strip { display: flex; flex-direction: column; gap: 4px; }
+.strip-label { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.strip-label b { font-weight: 600; }
+.strip-label span { color: var(--muted); font-size: 12px; }
+.strip-scroll { overflow-x: auto; border-radius: 8px; background: var(--tile-bg); }
+.strip-inner { display: flex; width: max-content; }
+.cell { width: 88px; flex: none; display: flex; flex-direction: column; align-items: center; cursor: pointer; padding-bottom: 3px; border: 0; background: none; color: inherit; font: inherit; }
+.cell .img { width: 88px; height: 88px; background-repeat: no-repeat; }
+.cell .lv { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cell.on .img { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cell.on .lv { color: var(--accent); font-weight: 500; }
+.cell:focus-visible { outline: 2px solid var(--accent); }
+
+.foot { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; max-width: 80ch; }
+
+@media (max-width: 760px) {
+  .prow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .panel-top { grid-template-columns: minmax(0, 1fr); }
+  .orig { max-width: 240px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pick { transition: border-color .15s; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">NVRD &middot; compositionally novel objects</div>
+    <h1>Known parts, new combinations, graded edits</h1>
+    <p class="lede">Ten objects from the <a href="https://huggingface.co/datasets/adadtur/nvrd" style="color:var(--accent)">NVRD</a> dataset that combine familiar things in ways a model has not seen: two shapes fused together (a boar that is also a toaster), or a known object rendered in a foreign texture (a camel made of checkerboard). Each one comes with 11 perturbations applied at increasing strength, levels 1 to 20. Pick an object, then drag the level slider.</p>
+  </header>
+
+  <section class="picker" aria-label="Choose an object">
+    <div class="pgroup">
+      <div class="pgroup-head"><span class="chip ss">shape + shape</span><span class="hint">two object shapes fused into one</span></div>
+      <div class="prow" id="row-shape-shape"></div>
+    </div>
+    <div class="pgroup">
+      <div class="pgroup-head"><span class="chip st">texture + shape</span><span class="hint">a known object in an unusual material</span></div>
+      <div class="prow" id="row-shape-texture"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-live="polite">
+    <div class="panel-top">
+      <div class="orig">
+        <img id="orig-img" alt="">
+        <div class="cap">Level 0: the unperturbed composition</div>
+      </div>
+      <div class="meta">
+        <div>
+          <div class="eyebrow" id="sel-split"></div>
+          <h2 id="sel-name"></h2>
+        </div>
+        <div class="parts" id="sel-parts"></div>
+        <div class="slider-row">
+          <div class="slider-head">
+            <div class="levelnum"><span id="lvl">10</span> <small>/ 20 perturbation level</small></div>
+            <span class="hint">Blends: level &times; 5% toward the target</span>
+          </div>
+          <input type="range" id="level" min="1" max="20" step="1" value="10" aria-label="Perturbation level">
+          <div class="ticks"><span>1 &middot; mild</span><span>10</span><span>20 &middot; strongest</span></div>
+        </div>
+      </div>
+    </div>
+    <div id="families" style="display:flex;flex-direction:column;gap:22px"></div>
+  </section>
+
+  <section class="strips">
+    <div>
+      <h2>Every level, side by side</h2>
+      <p class="hint" style="margin-top:4px">Each row is one perturbation from level 1 (left) to 20 (right). Click a frame to jump the slider there. Rows scroll sideways on small screens.</p>
+    </div>
+    <div class="strips" id="strips"></div>
+  </section>
+
+  <footer class="foot">
+    <p>Data: <code>adadtur/nvrd</code> on Hugging Face (19,176 images, 1024 px, shown here at 200 px). Splits used: <code>modified/shape-shape</code> and <code>modified/shape-texture</code>, 15 objects each; 5 of each are shown. Some objects have fewer than 20 levels for <i>remove</i> and <i>style</i> because the dataset itself has gaps; those levels show as empty.</p>
+  </footer>
+</div>
+
+<script>
+const FAMILIES = [
+  { name: "Semantic edits", desc: "image-editing model applies an instruction, getting stronger with level",
+    types: [["add","Add a part"],["remove","Remove a part"],["shape","Deform shape"],["scale","Shrink"],["style","Less photographic"]] },
+  { name: "Blends", desc: "alpha blend toward a target, 5% per level",
+    types: [["texture","Toward a texture"],["background","Toward a scene"]] },
+  { name: "Low-level corruptions", desc: "pixel-level degradations",
+    types: [["color","Color shift"],["noise","Noise"],["jpeg","JPEG"],["pixelate","Pixelate"]] },
+];
+const TYPE_NAME = Object.fromEntries(FAMILIES.flatMap(f => f.types));
+const TILE_PX = 200;
+let DATA = [], cur = null, level = 10;
+
+function parts(ex) {
+  const [a, b] = ex.id.split("_");
+  const nice = s => s.replace(/-/g, " ");
+  return ex.split === "shape-shape"
+    ? { label: `${nice(a)} + ${nice(b)}`, a: ["shape", nice(a)], b: ["shape", nice(b)] }
+    : { label: `${nice(b)} in ${nice(a)}`, a: ["texture", nice(a)], b: ["shape", nice(b)] };
+}
+const asset = (id, t) => `assets/${id}__${t}.webp`;
+
+function spriteStyle(el, ex, t, lv, size) {
+  const info = ex.types[t];
+  const idx = info.levels.indexOf(lv);
+  if (idx < 0) return false;
+  const n = info.levels.length;
+  el.style.backgroundImage = `url("${asset(ex.id, t)}")`;
+  el.style.backgroundSize = `${n * 100}% 100%`;
+  el.style.backgroundPosition = n > 1 ? `${(idx / (n - 1)) * 100}% 0` : "0 0";
+  return true;
+}
+
+function buildPicker() {
+  for (const ex of DATA) {
+    const b = document.createElement("button");
+    b.className = "pick " + (ex.split === "shape-shape" ? "ss" : "st");
+    b.id = "pick-" + ex.id;
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `<img src="${asset(ex.id, "original")}" alt="" loading="lazy"><span>${parts(ex).label}</span>`;
+    b.addEventListener("click", () => select(ex.id));
+    document.getElementById("row-" + ex.split).appendChild(b);
+  }
+}
+
+function select(id) {
+  cur = DATA.find(e => e.id === id);
+  document.querySelectorAll(".pick").forEach(b => b.setAttribute("aria-pressed", String(b.id === "pick-" + id)));
+  const p = parts(cur);
+  document.getElementById("orig-img").src = asset(id, "original");
+  document.getElementById("orig-img").alt = p.label;
+  document.getElementById("sel-name").textContent = p.label;
+  document.getElementById("sel-split").textContent = cur.split === "shape-shape" ? "shape + shape composition" : "texture + shape composition";
+  document.getElementById("sel-parts").innerHTML =
+    `<span class="part">${p.a[1]} <span class="mono" style="color:var(--muted)">(${p.a[0]})</span></span><span class="plus">+</span>` +
+    `<span class="part">${p.b[1]} <span class="mono" style="color:var(--muted)">(${p.b[0]})</span></span>`;
+  document.querySelector('input[type="range"]').style.accentColor = cur.split === "shape-shape" ? "var(--accent)" : "var(--tex)";
+  try { history.replaceState(null, "", "#" + id.replace("_", "--")); } catch (e) {}
+  buildFamilies(); buildStrips(); render();
+}
+
+function buildFamilies() {
+  const host = document.getElementById("families");
+  host.innerHTML = "";
+  for (const f of FAMILIES) {
+    const sec = document.createElement("div");
+    sec.className = "family";
+    sec.innerHTML = `<div class="family-head"><span class="eyebrow">${f.name}</span><span class="fdesc">${f.desc}</span></div><div class="grid"></div>`;
+    const grid = sec.querySelector(".grid");
+    for (const [t, name] of f.types) {
+      const tile = document.createElement("div");
+      tile.className = "tile";
+      tile.dataset.type = t;
+      tile.innerHTML = `<div class="img" role="img" aria-label="${name}"></div>
+        <div class="tname"><span>${name}</span><span class="mono">${t}</span></div>
+        <div class="prompt"></div>`;
+      grid.appendChild(tile);
+    }
+    host.appendChild(sec);
+  }
+}
+
+function buildStrips() {
+  const host = document.getElementById("strips");
+  host.innerHTML = "";
+  for (const f of FAMILIES) for (const [t, name] of f.types) {
+    const info = cur.types[t];
+    const row = document.createElement("div");
+    row.className = "strip";
+    row.innerHTML = `<div class="strip-label"><b>${name}</b><span>${info.levels.length} of 20 levels</span></div><div class="strip-scroll"><div class="strip-inner"></div></div>`;
+    const inner = row.querySelector(".strip-inner");
+    for (let lv = 1; lv <= 20; lv++) {
+      const c = document.createElement("button");
+      c.className = "cell"; c.dataset.lv = lv; c.dataset.type = t;
+      c.setAttribute("aria-label", `${name}, level ${lv}`);
+      c.innerHTML = `<div class="img"></div><div class="lv">${lv}</div>`;
+      if (!spriteStyle(c.querySelector(".img"), cur, t, lv)) c.querySelector(".lv").textContent = lv + " \u2013";
+      c.addEventListener("click", () => setLevel(lv));
+      inner.appendChild(c);
+    }
+    host.appendChild(row);
+  }
+}
+
+function shortPrompt(t, s) {
+  if (!s) return "";
+  return s.replace(/^For the following image( of a\(n\) [\w-]+)?, complete this visual edit: /, "")
+          .replace(/ Keep the rest of the image unchanged\.$/, "");
+}
+
+function render() {
+  document.getElementById("lvl").textContent = level;
+  document.querySelectorAll(".tile").forEach(tile => {
+    const t = tile.dataset.type, info = cur.types[t];
+    const img = tile.querySelector(".img");
+    const ok = spriteStyle(img, cur, t, level);
+    img.innerHTML = ok ? "" : `<div class="missing">No image at level ${level} in the dataset</div>`;
+    if (!ok) img.style.backgroundImage = "none";
+    const pr = tile.querySelector(".prompt");
+    const idx = info.levels.indexOf(level);
+    const text = idx >= 0 ? shortPrompt(t, info.prompts[idx]) : "";
+    if (!text) { pr.textContent = ""; }
+    else if (text.length <= 90) { pr.textContent = text; }
+    else {
+      pr.innerHTML = `<details><summary>Edit instruction</summary></details>`;
+      pr.querySelector("details").append(text);
+    }
+  });
+  document.querySelectorAll(".cell").forEach(c => c.classList.toggle("on", +c.dataset.lv === level));
+}
+
+function setLevel(lv) {
+  level = lv;
+  document.getElementById("level").value = lv;
+  render();
+}
+
+document.getElementById("level").addEventListener("input", e => setLevel(+e.target.value));
+
+fetch("examples.json").then(r => {
+  if (!r.ok) throw new Error("examples.json " + r.status);
+  return r.json();
+}).then(d => {
+  DATA = d;
+  buildPicker();
+  const h = location.hash.slice(1).replace("--", "_");
+  select(DATA.some(e => e.id === h) ? h : "boar_toaster");
+});
+</script>
+
+</body>
+</html>
